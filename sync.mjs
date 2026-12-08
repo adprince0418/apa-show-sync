@@ -78,8 +78,12 @@ function normalize(s) {
     title: String(pick(s, ['title', 'name']) ?? 'Live show').slice(0, 250),
     start: start && !isNaN(start) ? start : null,
     status,
-    image: pick(s, ['thumbnail_url', 'thumbnail.url', 'thumbnail', 'image_url', 'image.url', 'cover_image_url', 'cover_image.url', 'images.0.url', 'media.0.url']),
-    url: pick(s, ['url', 'share_url', 'web_url', 'permalink', 'link']) || (id ? `https://www.whatnot.com/live/${id}` : null),
+    image: (() => { const v = pick(s, ['thumbnail.url', 'thumbnail_url', 'image.url', 'image_url', 'cover_image.url', 'cover_image_url']); return typeof v === 'string' ? v : undefined; })(),
+    imageKey: String(pick(s, ['thumbnail.id', 'image.id', 'cover_image.id']) ?? pick(s, ['thumbnail.url', 'thumbnail_url', 'image_url']) ?? ''),
+    // Whatnot's "url" is the seller dashboard edit page; shoppers need the public show page.
+    url: (() => { const u = pick(s, ['share_url', 'public_url', 'web_url', 'url']); return (typeof u === 'string' && !u.includes('/dashboard/')) ? u : (id ? `https://www.whatnot.com/live/${id}` : null); })(),
+    visibility: String(pick(s, ['visibility']) ?? 'public').toLowerCase(),
+    ended: !!pick(s, ['ended_at']),
     raw: s,
   };
 }
@@ -121,7 +125,7 @@ async function existingEntries() {
 }
 
 async function uploadPoster(src, show) {
-  const alt = `${ALT_PREFIX}${show.id}:${src}`.slice(0, 512);
+  const alt = `${ALT_PREFIX}${show.id}:${show.imageKey}`.slice(0, 512);
   const d = await gql(`mutation($files:[FileCreateInput!]!){ fileCreate(files:$files){ files{ id fileStatus } userErrors{ field message } } }`,
     { files: [{ originalSource: src, contentType: 'IMAGE', alt }] });
   const ue = d.fileCreate.userErrors;
@@ -155,7 +159,7 @@ await shopifyToken();
 const now = Date.now();
 const shows = (await fetchShows()).filter((s) => s.id);
 log(`Whatnot returned ${shows.length} show(s).`);
-const upcoming = shows.filter((s) => s.start && !CANCELLED.test(s.status) && s.start.getTime() > now - 24 * 3600e3);
+const upcoming = shows.filter((s) => s.start && !s.ended && s.visibility === 'public' && !CANCELLED.test(s.status) && s.start.getTime() > now - 24 * 3600e3);
 const liveIds = new Set(upcoming.map((s) => s.id));
 log(`${upcoming.length} upcoming or current show(s).`, DRY ? '[DRY RUN: no changes will be made]' : '');
 if (shows.length && !upcoming.length) log('Note: none had a usable start time. Check the sample above for the field names.');
@@ -179,7 +183,7 @@ for (const s of upcoming) {
   const pf = field(cur, 'poster');
   const curAlt = pf?.reference?.alt || '';
   const ours = curAlt.startsWith(ALT_PREFIX);
-  const sameSrc = ours && curAlt === `${ALT_PREFIX}${s.id}:${s.image}`.slice(0, 512);
+  const sameSrc = ours && curAlt === `${ALT_PREFIX}${s.id}:${s.imageKey}`.slice(0, 512);
   const needPoster = s.image && (!pf?.value || (ours && !sameSrc));
 
   const changed = !cur
