@@ -10,7 +10,7 @@
 //   DRY_RUN              "1" = only read and log what would change (default "1")
 //   WHATNOT_API_BASE     default https://api.whatnot.com/seller-api/rest/v2
 //   SHOPIFY_API_VERSION  default 2026-10
-//   DEFAULT_DURATION_HOURS  default 3
+//   DEFAULT_DURATION_HOURS  default 8 (the entry is removed within one run of Whatnot marking the show ended)
 //   MAX_SHOWS            how many of the nearest shows to keep (default 5: hero shows 3, shows section 4, +1 spare)
 //
 // Rules:
@@ -27,7 +27,7 @@ const STORE = env.SHOPIFY_STORE || 'rh7utr-kt.myshopify.com';
 const DRY = (env.DRY_RUN ?? '1') !== '0';
 const WN_BASE = (env.WHATNOT_API_BASE || 'https://api.whatnot.com/seller-api/rest/v2').replace(/\/$/, '');
 const SH_VER = env.SHOPIFY_API_VERSION || '2026-10';
-const DEF_HRS = parseInt(env.DEFAULT_DURATION_HOURS || '3', 10);
+const DEF_HRS = parseInt(env.DEFAULT_DURATION_HOURS || '8', 10); // generous: the entry is removed once Whatnot marks the show ended
 const MAX_SHOWS = parseInt(env.MAX_SHOWS || '5', 10); // only the nearest N shows are kept on the site
 const TYPE = 'apa_show';
 const ALT_PREFIX = 'whatnot-sync:';
@@ -165,7 +165,6 @@ const upcoming = shows
   .filter((s) => s.start && !s.ended && s.visibility === 'public' && !CANCELLED.test(s.status) && s.start.getTime() > now - 24 * 3600e3)
   .sort((a, b) => a.start - b.start)
   .slice(0, MAX_SHOWS);
-const liveIds = new Set(upcoming.map((s) => s.id));
 log(`${upcoming.length} upcoming or current show(s).`, DRY ? '[DRY RUN: no changes will be made]' : '');
 if (shows.length && !upcoming.length) log('Note: none had a usable start time. Check the sample above for the field names.');
 
@@ -216,14 +215,15 @@ for (const s of upcoming) {
   cur ? updated++ : created++;
 }
 
-// Remove synced future shows that Whatnot no longer lists (cancelled). Only when the fetch worked.
+// Remove synced shows that are cancelled, ended, or no longer among the nearest MAX_SHOWS.
+// Only when the Whatnot fetch worked, and only for shows from the last 24h onward (older ones are left alone).
 if (shows.length) {
+  const keep = new Set(upcoming.map((s) => `wn-${s.id}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 250)));
   for (const e of existing) {
-    if (!e.handle.startsWith('wn-')) continue;
-    const id = e.handle.slice(3);
+    if (!e.handle.startsWith('wn-') || keep.has(e.handle)) continue;
     const st = new Date(field(e, 'starts_at')?.value || 0).getTime();
-    if (st > now && ![...liveIds].some((x) => x.toLowerCase().replace(/[^a-z0-9-]/g, '-') === id)) {
-      log(`Remove ${e.handle} (no longer scheduled on Whatnot)`);
+    if (st > now - 24 * 3600e3) {
+      log(`Remove ${e.handle} (ended, cancelled, or not among the nearest ${MAX_SHOWS})`);
       if (DRY) { removed++; continue; }
       const d = await gql(`mutation($id:ID!){ metaobjectDelete(id:$id){ deletedId userErrors{ message } } }`, { id: e.id });
       if (!d.metaobjectDelete.userErrors.length) removed++;

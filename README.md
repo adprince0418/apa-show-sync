@@ -19,5 +19,5 @@ Runs on Render as a cron job every 20 minutes: `node sync.mjs`.
 
 - Keeps the nearest 5 upcoming Whatnot shows (`MAX_SHOWS`), one APA Show entry each (handle `wn-<show id>`).
 - Fills the poster from the Whatnot thumbnail. A poster you set yourself is never replaced.
-- Removes a synced future entry when its show is cancelled, or no longer among the nearest 5.
+- Removes a synced entry once its show ends or is cancelled on Whatnot, or drops out of the nearest 5.
 - Never touches entries you made by hand (any handle not starting with `wn-`) or past shows.
