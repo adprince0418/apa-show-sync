@@ -1,0 +1,23 @@
+# APA show sync
+
+Copies your upcoming Whatnot shows into the "APA Show" entries in Shopify, which feed the
+homepage show posters, the header's "Next show" button and the "We are live" bar.
+
+Runs on Render as a cron job every 20 minutes: `node sync.mjs`.
+
+## Settings (Render > apa-show-sync > Environment)
+
+| Key | What it is |
+| --- | --- |
+| `WHATNOT_API_KEY` | Your Whatnot Seller API key |
+| `SHOPIFY_CLIENT_ID` | Client ID of the "APA show sync" app in the Shopify Dev Dashboard |
+| `SHOPIFY_CLIENT_SECRET` | Client secret of that app |
+| `SHOPIFY_STORE` | `rh7utr-kt.myshopify.com` |
+| `DRY_RUN` | `1` = only log what would change. `0` = make the changes |
+
+## What it changes
+
+- Creates or updates one APA Show entry per upcoming Whatnot show (handle `wn-<show id>`).
+- Fills the poster from the Whatnot thumbnail. A poster you set yourself is never replaced.
+- Removes a synced entry when its show is cancelled or no longer listed, as long as it hasn't happened yet.
+- Never touches entries you made by hand (any handle not starting with `wn-`) or past shows.

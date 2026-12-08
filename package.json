@@ -1,0 +1,9 @@
+{
+  "name": "apa-show-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sync upcoming Whatnot shows into Shopify APA Show entries",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "sync": "node sync.mjs" }
+}
