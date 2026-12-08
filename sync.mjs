@@ -11,6 +11,7 @@
 //   WHATNOT_API_BASE     default https://api.whatnot.com/seller-api/rest/v2
 //   SHOPIFY_API_VERSION  default 2026-10
 //   DEFAULT_DURATION_HOURS  default 3
+//   MAX_SHOWS            how many of the nearest shows to keep (default 5: hero shows 3, shows section 4, +1 spare)
 //
 // Rules:
 //   - Only entries whose handle starts with "wn-" are managed. Entries you make by hand are never touched.
@@ -27,6 +28,7 @@ const DRY = (env.DRY_RUN ?? '1') !== '0';
 const WN_BASE = (env.WHATNOT_API_BASE || 'https://api.whatnot.com/seller-api/rest/v2').replace(/\/$/, '');
 const SH_VER = env.SHOPIFY_API_VERSION || '2026-10';
 const DEF_HRS = parseInt(env.DEFAULT_DURATION_HOURS || '3', 10);
+const MAX_SHOWS = parseInt(env.MAX_SHOWS || '5', 10); // only the nearest N shows are kept on the site
 const TYPE = 'apa_show';
 const ALT_PREFIX = 'whatnot-sync:';
 
@@ -159,7 +161,10 @@ await shopifyToken();
 const now = Date.now();
 const shows = (await fetchShows()).filter((s) => s.id);
 log(`Whatnot returned ${shows.length} show(s).`);
-const upcoming = shows.filter((s) => s.start && !s.ended && s.visibility === 'public' && !CANCELLED.test(s.status) && s.start.getTime() > now - 24 * 3600e3);
+const upcoming = shows
+  .filter((s) => s.start && !s.ended && s.visibility === 'public' && !CANCELLED.test(s.status) && s.start.getTime() > now - 24 * 3600e3)
+  .sort((a, b) => a.start - b.start)
+  .slice(0, MAX_SHOWS);
 const liveIds = new Set(upcoming.map((s) => s.id));
 log(`${upcoming.length} upcoming or current show(s).`, DRY ? '[DRY RUN: no changes will be made]' : '');
 if (shows.length && !upcoming.length) log('Note: none had a usable start time. Check the sample above for the field names.');
